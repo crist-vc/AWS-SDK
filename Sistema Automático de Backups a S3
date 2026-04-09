@@ -1,0 +1,31 @@
+import boto3
+import os
+from datetime import datetime
+from pathlib import Path
+
+BUCKET_NAME   = 'mi-bucket-backups'
+CARPETA_LOCAL = '/home/usuario/documentos'
+
+s3    = boto3.client('s3')
+fecha = datetime.now().strftime('%Y-%m-%d')
+
+def hacer_backup(carpeta_local):
+    archivos = list(Path(carpeta_local).rglob('*'))
+    archivos = [f for f in archivos if f.is_file()]
+    print(f'Encontrados {len(archivos)} archivos. Iniciando backup...')
+
+    subidos = 0
+    for archivo in archivos:
+        relativa = archivo.relative_to(carpeta_local)
+        s3_key   = f'backups/{fecha}/{relativa}'
+        try:
+            s3.upload_file(str(archivo), BUCKET_NAME, s3_key)
+            print(f'  [OK] {s3_key}')
+            subidos += 1
+        except Exception as e:
+            print(f'  [ERROR] {archivo}: {e}')
+
+    print(f'\nBackup completado: {subidos}/{len(archivos)} archivos.')
+
+if __name__ == '__main__':
+    hacer_backup(CARPETA_LOCAL)

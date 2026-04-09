@@ -1,0 +1,41 @@
+import boto3
+import json
+from botocore.exceptions import ClientError
+
+iam = boto3.client('iam')
+
+def crear_usuario(nombre, politicas=[]):
+    try:
+        iam.create_user(UserName=nombre)
+        print(f'[OK] Usuario creado: {nombre}')
+    except ClientError as e:
+        if e.response['Error']['Code'] == 'EntityAlreadyExists':
+            print(f'[INFO] Usuario ya existe: {nombre}')
+        else:
+            raise
+
+    for politica_arn in politicas:
+        iam.attach_user_policy(UserName=nombre, PolicyArn=politica_arn)
+        print(f'  [OK] Política asignada: {politica_arn}')
+
+    keys = iam.create_access_key(UserName=nombre)['AccessKey']
+    credenciales = {
+        'Usuario'        : nombre,
+        'AccessKeyId'    : keys['AccessKeyId'],
+        'SecretAccessKey': keys['SecretAccessKey'],
+    }
+
+    archivo = f'credenciales_{nombre}.json'
+    with open(archivo, 'w') as f:
+        json.dump(credenciales, f, indent=2)
+
+    print(f'  [OK] Credenciales guardadas en: {archivo}')
+    print('  ⚠️  Guarda el SecretAccessKey, no se puede recuperar después.')
+    return credenciales
+
+if __name__ == '__main__':
+    POLITICAS = [
+        'arn:aws:iam::aws:policy/AmazonS3ReadOnlyAccess',
+        'arn:aws:iam::aws:policy/CloudWatchReadOnlyAccess',
+    ]
+    crear_usuario('dev-juan', politicas=POLITICAS)

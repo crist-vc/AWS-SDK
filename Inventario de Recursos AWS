@@ -1,0 +1,60 @@
+import boto3
+import json
+from datetime import datetime
+
+REGION = 'us-east-1'
+
+ec2 = boto3.client('ec2',    region_name=REGION)
+s3  = boto3.client('s3')
+lam = boto3.client('lambda', region_name=REGION)
+
+def inventario_ec2():
+    items = []
+    for r in ec2.describe_instances()['Reservations']:
+        for i in r['Instances']:
+            items.append({
+                'id'    : i['InstanceId'],
+                'tipo'  : i['InstanceType'],
+                'estado': i['State']['Name'],
+                'ip'    : i.get('PublicIpAddress', None),
+            })
+    return items
+
+def inventario_s3():
+    items = []
+    for b in s3.list_buckets()['Buckets']:
+        items.append({
+            'nombre': b['Name'],
+            'creado': b['CreationDate'].isoformat(),
+        })
+    return items
+
+def inventario_lambda():
+    items = []
+    for fn in lam.list_functions()['Functions']:
+        items.append({
+            'nombre' : fn['FunctionName'],
+            'runtime': fn['Runtime'],
+            'memoria': fn['MemorySize'],
+            'timeout': fn['Timeout'],
+        })
+    return items
+
+def generar_inventario():
+    inventario = {
+        'generado_en': datetime.utcnow().isoformat() + 'Z',
+        'region'     : REGION,
+        'ec2'        : inventario_ec2(),
+        's3'         : inventario_s3(),
+        'lambda'     : inventario_lambda(),
+    }
+    inventario['resumen'] = {k: len(v) for k, v in inventario.items() if isinstance(v, list)}
+
+    with open('aws_inventory.json', 'w') as f:
+        json.dump(inventario, f, indent=2, default=str)
+
+    print('✅ Inventario generado: aws_inventory.json')
+    print('Resumen:', inventario['resumen'])
+
+if __name__ == '__main__':
+    generar_inventario()

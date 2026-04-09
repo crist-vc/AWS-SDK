@@ -1,0 +1,38 @@
+import boto3
+
+ec2 = boto3.client('ec2', region_name='us-east-1')
+
+def listar_instancias():
+    response = ec2.describe_instances()
+    instancias = []
+
+    for reserva in response['Reservations']:
+        for inst in reserva['Instances']:
+            nombre = ''
+            for tag in inst.get('Tags', []):
+                if tag['Key'] == 'Name':
+                    nombre = tag['Value']
+
+            instancias.append({
+                'ID'    : inst['InstanceId'],
+                'Nombre': nombre,
+                'Estado': inst['State']['Name'],
+                'Tipo'  : inst['InstanceType'],
+                'IP Pub': inst.get('PublicIpAddress', 'N/A'),
+            })
+
+    col     = [20, 18, 12, 12, 16]
+    headers = ['ID', 'Nombre', 'Estado', 'Tipo', 'IP Pub']
+    sep     = '+' + '+'.join('-' * (c+2) for c in col) + '+'
+    fmt     = '| ' + ' | '.join(f'{{:<{c}}}' for c in col) + ' |'
+
+    print(sep)
+    print(fmt.format(*headers))
+    print(sep)
+    for i in instancias:
+        print(fmt.format(*i.values()))
+    print(sep)
+    print(f'Total: {len(instancias)} instancias')
+
+if __name__ == '__main__':
+    listar_instancias()

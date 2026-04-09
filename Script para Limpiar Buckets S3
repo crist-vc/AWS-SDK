@@ -1,0 +1,46 @@
+import boto3
+from datetime import datetime, timezone
+
+BUCKET_NAME = 'mi-bucket'
+DIAS_LIMITE = 30
+
+s3  = boto3.client('s3')
+hoy = datetime.now(timezone.utc)
+
+def limpiar_bucket():
+    response = s3.list_objects_v2(Bucket=BUCKET_NAME)
+    if 'Contents' not in response:
+        print('Bucket vacío, nada que limpiar.')
+        return
+
+    candidatos = []
+    for obj in response['Contents']:
+        antiguedad = (hoy - obj['LastModified']).days
+        if antiguedad > DIAS_LIMITE:
+            candidatos.append({
+                'Key'      : obj['Key'],
+                'Dias'     : antiguedad,
+                'TamanioMB': round(obj['Size'] / 1024 / 1024, 2),
+            })
+
+    if not candidatos:
+        print(f'No hay archivos con más de {DIAS_LIMITE} días.')
+        return
+
+    print(f'Archivos mayores a {DIAS_LIMITE} días ({len(candidatos)} encontrados):')
+    for c in candidatos:
+        print(f"  {c['Key']} | {c['Dias']} días | {c['TamanioMB']} MB")
+
+    confirmar = input('\n¿Eliminar estos archivos? (s/N): ')
+    if confirmar.lower() != 's':
+        print('Operación cancelada.')
+        return
+
+    for c in candidatos:
+        s3.delete_object(Bucket=BUCKET_NAME, Key=c['Key'])
+        print(f"  [BORRADO] {c['Key']}")
+
+    print(f'\nLimpieza completada: {len(candidatos)} archivos eliminados.')
+
+if __name__ == '__main__':
+    limpiar_bucket()

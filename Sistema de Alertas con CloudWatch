@@ -1,0 +1,44 @@
+import boto3
+from datetime import datetime
+
+REGION        = 'us-east-1'
+SNS_TOPIC_ARN = 'arn:aws:sns:us-east-1:123456789012:mi-alerta'
+
+cw = boto3.client('cloudwatch', region_name=REGION)
+
+def publicar_metrica(nombre, valor, unidad='Count', namespace='MiApp'):
+    cw.put_metric_data(
+        Namespace=namespace,
+        MetricData=[{
+            'MetricName': nombre,
+            'Value'     : valor,
+            'Unit'      : unidad,
+            'Timestamp' : datetime.utcnow(),
+        }]
+    )
+    print(f'[OK] Métrica publicada: {namespace}/{nombre} = {valor}')
+
+def crear_alarma(nombre_alarma, metrica, umbral, namespace='MiApp'):
+    cw.put_metric_alarm(
+        AlarmName          = nombre_alarma,
+        MetricName         = metrica,
+        Namespace          = namespace,
+        Statistic          = 'Average',
+        Period             = 300,
+        EvaluationPeriods  = 1,
+        Threshold          = umbral,
+        ComparisonOperator = 'GreaterThanThreshold',
+        AlarmActions       = [SNS_TOPIC_ARN],
+        TreatMissingData   = 'notBreaching',
+    )
+    print(f'[OK] Alarma creada: {nombre_alarma} (umbral={umbral})')
+
+def listar_alarmas():
+    response = cw.describe_alarms(StateValue='ALARM')
+    for alarma in response['MetricAlarms']:
+        print(f"  ALARMA: {alarma['AlarmName']} | {alarma['MetricName']}")
+
+if __name__ == '__main__':
+    publicar_metrica('ErroresAPI', 7)
+    crear_alarma('Alerta-Errores', 'ErroresAPI', umbral=5)
+    listar_alarmas()
